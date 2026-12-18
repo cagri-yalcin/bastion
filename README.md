@@ -16,24 +16,29 @@
 ---
 
 ```text
-$ sudo python3 -m bastion
-bastion 0.1.0 - Ubuntu 24.04.1 LTS (web-01)
+$ docker run --rm bastion-weak        # a badly configured Ubuntu 24.04 server, see demo/
+bastion 0.1.0 - Ubuntu 24.04.5 LTS (c12e87fcca16)
 
-[FAIL] critical SSH-003   Empty SSH passwords are refused
-                   PermitEmptyPasswords yes (/etc/ssh/sshd_config:4)
+[FAIL] high     FILE-001  /etc/shadow is readable by root only
+                   /etc/shadow mode 0644, owner uid 0 – allows more than 0640
+[FAIL] high     FILE-005  No unexpected SUID programs
+                   0 shell/interpreter and 1 unknown SUID program(s): /usr/local/bin/find-root
+[FAIL] high     SSH-001   Root cannot log in over SSH
+                   PermitRootLogin yes (/etc/ssh/sshd_config.d/50-cloud-init.conf:1) – root can log in directly
 [FAIL] high     SSH-002   SSH password login is disabled
-                   PasswordAuthentication yes (/etc/ssh/sshd_config.d/50-cloud-init.conf:1)
+                   PasswordAuthentication yes (/etc/ssh/sshd_config.d/50-cloud-init.conf:2)
 [FAIL] high     SVC-001   A host firewall is enabled
                    No enabled ufw, firewalld, nftables or iptables service found
 [FAIL] medium   ACC-003   sudo does not grant passwordless root to everything
                    1 rule(s) with NOPASSWD: ALL
 ...
-Score: 41/100 (grade D) - 12 fail, 13 pass, 0 inconclusive, 1 not applicable
+Score: 34/100 (grade F) - 15 fail, 11 pass, 0 inconclusive, 0 not applicable
 ```
 
-Notice the second finding: the main `sshd_config` says `PasswordAuthentication no`, but a cloud-init
-drop-in that sshd reads **first** turns it back on. Bastion reads SSH configuration the way `sshd` does –
-including `Include` order, "first value wins" and `Match` blocks – so it catches what a simple `grep` misses.
+Every result points at the exact file and line. The SSH findings come from a cloud-init drop-in, not from
+`sshd_config` itself: Bastion reads SSH configuration the way `sshd` does – `Include` order, "first value wins",
+`Match` blocks – so a drop-in that quietly re-enables password logins is caught even when the main file says
+`no`. That is a real-world trap a simple `grep` misses.
 
 ## Why
 
@@ -77,7 +82,19 @@ Or install it: `pip install .` then `sudo bastion --out report`.
 [`demo/`](demo) contains two Docker images of the same Ubuntu 24.04 server: one with typical mistakes, one with
 Bastion's suggestions applied. The [**demo** workflow](https://github.com/cagri-yalcin/bastion/actions/workflows/demo.yml)
 builds both on every push, audits them, fails if the hardened one is not clearly better, and also audits the
-GitHub runner VM itself. Reports are downloadable as an artifact.
+GitHub runner VM itself. Reports are downloadable as an artifact. First run:
+
+```text
+weak server:      34/100  grade F  (15 failed)
+hardened server:  96/100  grade A  (2 failed)
+
+fixed (13): ACC-003, ACC-004, FILE-001, FILE-005, KRN-005, SSH-001, SSH-002, SSH-004, SSH-005, SVC-001, SVC-002, SVC-003, SVC-004
+still failing (2): KRN-002, KRN-003
+new failures (0): -
+```
+
+The two remaining findings are kernel values: inside a container they belong to the host kernel / Docker
+runtime, not to the image – exactly what the evidence says (`(running kernel)`).
 
 ```bash
 docker build -f demo/Dockerfile.weak -t bastion-weak .

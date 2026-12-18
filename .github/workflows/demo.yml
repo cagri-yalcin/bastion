@@ -15,6 +15,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build images
         run: |
+          mkdir -p out
           docker build -q -f demo/Dockerfile.weak -t bastion-weak .
           docker build -q -f demo/Dockerfile.hardened -t bastion-hardened .
       - name: Audit weak server
