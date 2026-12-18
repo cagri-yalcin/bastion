@@ -137,7 +137,7 @@ forbids scripts.
 
 ## Tests
 
-43 tests on fake file systems built in temporary folders – including a cloud-init drop-in that overrides
+45 tests on fake file systems built in temporary folders – including a cloud-init drop-in that overrides
 `sshd_config`, `Match` blocks, include loops, sysctl override order, symlinks leaving the root, XSS in the
 host name and a check that the audit leaves every file byte-for-byte unchanged. They run on Linux
 (Python 3.10–3.13) and Windows on every push; on Windows, permission checks report *inconclusive* instead of
@@ -159,7 +159,7 @@ değiştirmeyen** bir denetim aracıdır. 26 kontrol yapar: SSH ayarları, kulla
 çekirdek parametreleri, güvenlik duvarı ve otomatik güncellemeler. Her bulguda kanıt (dosya ve satır), neden
 önemli olduğu ve çözüm komutu yer alır. Çözüm betiği tüm satırları yorum satırı olarak üretilir; ne
 uygulanacağına insan karar verir. SSH ayarlarını sshd'nin okuduğu sırayla okur; örneğin ana dosyada
-kapatılmış parola girişini bir cloud-init dosyasının geri açtığını yakalar. Bağımlılığı yoktur, 43 testi
+kapatılmış parola girişini bir cloud-init dosyasının geri açtığını yakalar. Bağımlılığı yoktur, 45 testi
 Linux ve Windows'ta her push'ta çalışır, Docker ile "zayıf / sıkılaştırılmış" Ubuntu sunucu karşılaştırması
 GitHub Actions'ta otomatik yapılır.
 

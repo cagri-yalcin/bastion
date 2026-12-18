@@ -2,7 +2,7 @@
 # Never run this image on a network.
 FROM ubuntu:24.04
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-        openssh-server sudo python3-minimal \
+        openssh-server sudo python3 \
     && rm -rf /var/lib/apt/lists/*
 # Classic mistakes found on real VPSes
 RUN printf 'PermitRootLogin yes\nPasswordAuthentication yes\nX11Forwarding yes\nMaxAuthTries 10\n' \

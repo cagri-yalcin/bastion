@@ -49,6 +49,9 @@ class SystemView:
         # Windows file systems have no Unix owner/mode bits: every file looks
         # 0666 there. Permission checks must say "can't tell" instead of failing.
         self.posix_perms = (os.name != "nt") if posix_perms is None else posix_perms
+        # File owners only mean something on the live system. A copied or
+        # extracted tree is usually owned by whoever copied it.
+        self.check_owner = self.is_live
 
     @property
     def is_live(self) -> bool:

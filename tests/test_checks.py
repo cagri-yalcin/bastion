@@ -222,3 +222,17 @@ def test_tmp_missing_noexec(tmp_path):
     root = host(tmp_path, **{"/etc/fstab": "tmpfs /tmp tmpfs defaults,nosuid 0 0\n"})
     r = run(root, "SVC-004")
     assert r.status is Status.FAIL and "noexec" in r.evidence
+
+
+@POSIX
+def test_owner_is_checked_only_on_live_system(tmp_path):
+    root = host(tmp_path)
+    system = SystemView(root)
+    assert system.check_owner is False  # offline copy: owner is whoever copied it
+    system.check_owner = True
+    if os.stat(root / "etc/shadow").st_uid != 0:
+        from bastion.checks.files import shadow
+        from bastion.checks import all_checks as _ac
+        info = next(c for c, _ in _ac() if c.id == "FILE-001")
+        r = shadow(system, info)
+        assert r.status is Status.FAIL and "not owned by root" in r.evidence

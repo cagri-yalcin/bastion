@@ -34,8 +34,8 @@ def _perm_check(system, info, path, max_perms, owner_root=True):
         return Result(info, Status.NOT_APPLICABLE if path != "/etc/passwd" else Status.INCONCLUSIVE,
                       f"{path} not found")
     extra = st.perms & ~max_perms
-    owner_ok = st.uid == 0 or not owner_root
-    shown = f"{path} mode {st.perms:04o}, owner uid {st.uid}"
+    owner_ok = st.uid == 0 or not owner_root or not system.check_owner
+    shown = f"{path} mode {st.perms:04o}" + (f", owner uid {st.uid}" if system.check_owner else "")
     if not extra and owner_ok:
         return Result(info, Status.PASS, shown)
     why = []
