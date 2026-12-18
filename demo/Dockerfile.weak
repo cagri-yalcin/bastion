@@ -1,0 +1,17 @@
+# A deliberately badly configured Ubuntu server - for the Bastion demo only.
+# Never run this image on a network.
+FROM ubuntu:24.04
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+        openssh-server sudo python3-minimal \
+    && rm -rf /var/lib/apt/lists/*
+# Classic mistakes found on real VPSes
+RUN printf 'PermitRootLogin yes\nPasswordAuthentication yes\nX11Forwarding yes\nMaxAuthTries 10\n' \
+        > /etc/ssh/sshd_config.d/50-cloud-init.conf \
+ && useradd -m -s /bin/bash deploy \
+ && echo 'deploy ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/deploy && chmod 440 /etc/sudoers.d/deploy \
+ && chmod 644 /etc/shadow \
+ && cp /usr/bin/find /usr/local/bin/find-root && chmod 4755 /usr/local/bin/find-root \
+ && echo 'fs.suid_dumpable = 2' > /etc/sysctl.d/90-debug.conf
+COPY src /opt/bastion
+ENV PYTHONPATH=/opt/bastion
+ENTRYPOINT ["python3", "-m", "bastion"]

@@ -1,0 +1,21 @@
+# The same Ubuntu server after applying Bastion's suggestions.
+FROM ubuntu:24.04
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+        openssh-server sudo python3-minimal ufw fail2ban unattended-upgrades \
+    && rm -rf /var/lib/apt/lists/*
+RUN printf 'PermitRootLogin no\nPasswordAuthentication no\nKbdInteractiveAuthentication no\nX11Forwarding no\nMaxAuthTries 3\n' \
+        > /etc/ssh/sshd_config.d/00-hardening.conf \
+ && sed -i 's/^ENABLED=.*/ENABLED=yes/' /etc/ufw/ufw.conf \
+ && printf '[sshd]\nenabled = true\n' > /etc/fail2ban/jail.d/sshd.local \
+ && printf 'APT::Periodic::Update-Package-Lists "1";\nAPT::Periodic::Unattended-Upgrade "1";\n' \
+        > /etc/apt/apt.conf.d/20auto-upgrades \
+ && mkdir -p /etc/systemd/system/multi-user.target.wants \
+ && ln -sf /lib/systemd/system/ufw.service /etc/systemd/system/multi-user.target.wants/ufw.service \
+ && ln -sf /lib/systemd/system/fail2ban.service /etc/systemd/system/multi-user.target.wants/fail2ban.service \
+ && echo 'tmpfs /tmp tmpfs defaults,nosuid,nodev,noexec 0 0' >> /etc/fstab \
+ && printf 'net.ipv4.conf.all.accept_redirects = 0\nnet.ipv4.conf.all.send_redirects = 0\n' \
+        > /etc/sysctl.d/99-hardening.conf \
+ && sed -i 's/^PASS_MAX_DAYS.*/PASS_MAX_DAYS\t365/' /etc/login.defs
+COPY src /opt/bastion
+ENV PYTHONPATH=/opt/bastion
+ENTRYPOINT ["python3", "-m", "bastion"]

@@ -1,0 +1,45 @@
+name: demo
+
+# Builds a deliberately weak and a hardened Ubuntu 24.04 server image,
+# audits both with Bastion and checks that the hardened one scores better.
+# Also audits the GitHub runner itself (a real Ubuntu VM).
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  before-after:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build images
+        run: |
+          docker build -q -f demo/Dockerfile.weak -t bastion-weak .
+          docker build -q -f demo/Dockerfile.hardened -t bastion-hardened .
+      - name: Audit weak server
+        run: docker run --rm -v "$PWD/out:/out" bastion-weak --out /out/weak
+      - name: Audit hardened server
+        run: >
+          docker run --rm -v "$PWD/out:/out"
+          --sysctl net.ipv4.conf.all.accept_redirects=0
+          --sysctl net.ipv4.conf.all.send_redirects=0
+          --sysctl net.ipv4.ip_forward=0
+          bastion-hardened --out /out/hardened
+      - name: Compare
+        run: python3 demo/compare.py out/weak/report.json out/hardened/report.json | tee out/compare.txt
+      - name: Audit this GitHub runner (live, as root)
+        if: always()
+        run: sudo PYTHONPATH=src python3 -m bastion --out out/runner || true
+      - name: Summary
+        if: always()
+        run: |
+          echo '### Bastion before / after' >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          cat out/compare.txt >> "$GITHUB_STEP_SUMMARY" || true
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bastion-reports
+          path: out
