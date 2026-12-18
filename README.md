@@ -184,7 +184,7 @@ GitHub Actions'ta otomatik yapılır.
 
 **Çağrı Yalçın** — cybersecurity (purple team) · Python ·
 [GitHub](https://github.com/cagri-yalcin) ·
-[LinkedIn](https://www.linkedin.com/in/ibrahim-%C3%A7a%C4%9Fr%C4%B1-yal%C3%A7%C4%B1n-5571b5420/) ·
+[LinkedIn](https://www.linkedin.com/in/cagri-yalcin/) ·
 [Freelancer](https://www.freelancer.com/u/cagriyalcin05)
 
 MIT licensed. Only audit systems you own or are allowed to audit.
