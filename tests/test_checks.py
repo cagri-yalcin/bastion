@@ -242,6 +242,22 @@ def test_apt_last_file_wins(tmp_path):
     assert r.status is Status.FAIL and "99-off" in r.evidence
 
 
+def test_fail2ban_jail_local_beats_jail_d_conf(tmp_path):
+    # fail2ban reads jail.d/*.conf BEFORE jail.local, so jail.local has the last word
+    root = host(tmp_path, **{"/etc/fail2ban/jail.d/sshd.local": None,
+                             "/etc/fail2ban/jail.d/custom.conf": "[sshd]\nenabled = true\n",
+                             "/etc/fail2ban/jail.local": "[sshd]\nenabled = false\n"})
+    r = run(root, "SVC-002")
+    assert r.status is Status.FAIL and "not enabled" in r.evidence
+
+
+def test_fail2ban_debian_default_is_read_in_name_order(tmp_path):
+    root = host(tmp_path, **{"/etc/fail2ban/jail.d/sshd.local": None,
+                             "/etc/fail2ban/jail.d/00-off.conf": "[sshd]\nenabled = false\n",
+                             "/etc/fail2ban/jail.d/defaults-debian.conf": "[sshd]\nenabled = true\n"})
+    assert run(root, "SVC-002").status is Status.PASS
+
+
 def test_dnf_host(tmp_path):
     root = host(tmp_path, **{"/etc/apt/apt.conf.d/20auto-upgrades": None,
                              "/etc/apt/apt.conf.d/50unattended-upgrades": None})

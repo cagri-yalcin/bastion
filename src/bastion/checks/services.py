@@ -69,10 +69,12 @@ def fail2ban(system: SystemView, info: Check) -> Result:
                       fix="sudo apt install fail2ban   # or: sudo dnf install fail2ban\n"
                           "printf '[sshd]\\nenabled = true\\n' | sudo tee /etc/fail2ban/jail.d/sshd.local\n"
                           "sudo systemctl enable --now fail2ban")
-    files = ["/etc/fail2ban/jail.conf", "/etc/fail2ban/jail.d/defaults-debian.conf", "/etc/fail2ban/jail.local"]
-    files += system.glob("/etc/fail2ban/jail.d/*.conf") + system.glob("/etc/fail2ban/jail.d/*.local")
+    # fail2ban's own order; later files override earlier ones:
+    # jail.conf, jail.d/*.conf, jail.local, jail.d/*.local (each folder in name order)
+    files = (["/etc/fail2ban/jail.conf"] + system.glob("/etc/fail2ban/jail.d/*.conf")
+             + ["/etc/fail2ban/jail.local"] + system.glob("/etc/fail2ban/jail.d/*.local"))
     enabled, where = False, ""
-    for path in dict.fromkeys(files):  # keep order, drop duplicates; later files override
+    for path in files:
         text = _read(system, path)
         if not text:
             continue
