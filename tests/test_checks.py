@@ -180,6 +180,16 @@ def test_known_suid_only_passes_and_gtfo_flagged(tmp_path):
 
 # --- kernel ---------------------------------------------------------------------------
 
+def test_suid_scan_that_hits_the_limit_is_not_a_pass(tmp_path, monkeypatch):
+    import bastion.checks.files as files
+    root = host(tmp_path)
+    for i in range(5):
+        (root / f"usr/bin/tool{i}").write_text("")
+    monkeypatch.setattr(files, "SUID_SCAN_LIMIT", 3)
+    r = run(root, "FILE-005")
+    assert r.status is Status.INCONCLUSIVE and "not checked" in r.evidence
+
+
 def test_sysctl_source_order(tmp_path):
     root = host(tmp_path, **{"/usr/lib/sysctl.d/10-a.conf": "kernel.randomize_va_space = 0\n",
                              "/etc/sysctl.d/10-a.conf": "kernel.randomize_va_space = 1\n",

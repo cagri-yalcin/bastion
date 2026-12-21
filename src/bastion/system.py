@@ -107,8 +107,11 @@ class SystemView:
             return None
         return FileInfo(st.st_mode, getattr(st, "st_uid", 0), getattr(st, "st_gid", 0), stat.S_ISDIR(st.st_mode))
 
-    def walk(self, path: str, max_files: int = 20000):
-        """Yield (linux_path, FileInfo) under path without following symlinks."""
+    def walk(self, path: str, max_files: int = 20000, stats: dict | None = None):
+        """Yield (linux_path, FileInfo) under path without following symlinks.
+
+        Stops after max_files files; then stats["truncated"] is set to True, so a caller
+        never mistakes a partial scan for a complete one."""
         try:
             start = self._path(path)
         except Unreadable:
@@ -126,6 +129,8 @@ class SystemView:
                     continue
                 seen += 1
                 if seen > max_files:
+                    if stats is not None:
+                        stats["truncated"] = True
                     return
                 rel = "/" + os.path.relpath(full, self.root).replace(os.sep, "/")
                 yield rel, FileInfo(st.st_mode, getattr(st, "st_uid", 0), getattr(st, "st_gid", 0), False)

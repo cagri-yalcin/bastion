@@ -17,6 +17,7 @@ KNOWN_SUID = {
     "chromium-sandbox", "snap-confine", "pam_timestamp_check", "userhelper", "mount.nfs", "mount.cifs",
     "vmware-user-suid-wrapper", "ntfs-3g", "doas",
 }
+SUID_SCAN_LIMIT = 200000  # per folder; /usr/lib on a server with a few kernels easily has 50 000+ files
 SUID_DIRS = ("/bin", "/sbin", "/usr/bin", "/usr/sbin", "/usr/local/bin", "/usr/local/sbin", "/usr/lib", "/usr/libexec")
 # Binaries that give a root shell when SUID (GTFOBins) - always critical-looking.
 GTFO = {"bash", "sh", "dash", "zsh", "find", "vim", "vi", "nano", "python", "python3", "perl", "less", "more",
@@ -79,7 +80,10 @@ def world_writable_etc(system: SystemView, info: Check) -> Result:
         return Result(info, Status.INCONCLUSIVE, NO_PERMS)
     if not system.exists("/etc"):
         return Result(info, Status.INCONCLUSIVE, "/etc not found")
-    hits = [p for p, st in system.walk("/etc") if st.world_writable]
+    stats: dict = {}
+    hits = [p for p, st in system.walk("/etc", stats=stats) if st.world_writable]
+    if not hits and stats.get("truncated"):
+        return Result(info, Status.INCONCLUSIVE, "Scan of /etc stopped at the file limit; none found so far")
     if not hits:
         return Result(info, Status.PASS, "No world-writable regular files under /etc")
     return Result(info, Status.FAIL, f"{len(hits)} world-writable file(s): {', '.join(hits[:5])}"
@@ -99,8 +103,9 @@ def unexpected_suid(system: SystemView, info: Check) -> Result:
         return Result(info, Status.INCONCLUSIVE, "No binary directories found to scan")
     found, unknown, dangerous = 0, [], []
     seen_names = set()
+    stats: dict = {}
     for d in dirs:
-        for path, st in system.walk(d, max_files=50000):
+        for path, st in system.walk(d, max_files=SUID_SCAN_LIMIT, stats=stats):
             if not st.suid:
                 continue
             found += 1
@@ -110,9 +115,13 @@ def unexpected_suid(system: SystemView, info: Check) -> Result:
             elif name not in KNOWN_SUID and path not in seen_names:
                 unknown.append(path)
             seen_names.add(path)
+    partial = (f"scan stopped after {SUID_SCAN_LIMIT} files in a folder; the rest was not checked"
+               if stats.get("truncated") else "")
     if not dangerous and not unknown:
+        if partial:  # a SUID file in the unscanned part would be missed
+            return Result(info, Status.INCONCLUSIVE, f"{found} standard SUID program(s) found, but the {partial}")
         return Result(info, Status.PASS, f"{found} SUID program(s), all on the list of standard ones")
-    details = [f"DANGEROUS: {p}" for p in dangerous] + unknown
+    details = [f"DANGEROUS: {p}" for p in dangerous] + unknown + ([f"Note: {partial}"] if partial else [])
     return Result(info, Status.FAIL,
                   f"{len(dangerous)} shell/interpreter and {len(unknown)} unknown SUID program(s): "
                   + ", ".join((dangerous + unknown)[:5]), details=details,
