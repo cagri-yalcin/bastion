@@ -276,6 +276,18 @@ def test_tmp_missing_noexec(tmp_path):
     assert r.status is Status.FAIL and "noexec" in r.evidence
 
 
+@pytest.mark.parametrize("mounts, expect, text", [
+    ("/dev/sda1 / ext4 rw 0 0\n", Status.FAIL, "not mounted yet"),          # fstab edited, no reboot
+    ("tmpfs /tmp tmpfs rw,nosuid,nodev,size=50% 0 0\n", Status.FAIL, "missing noexec"),  # Debian 13 tmp.mount
+    ("tmpfs /tmp tmpfs rw,nosuid,nodev,noexec 0 0\n", Status.PASS, "running system"),
+])
+def test_live_tmp_uses_kernel_mount_table(tmp_path, monkeypatch, mounts, expect, text):
+    root = host(tmp_path, **{"/proc/self/mounts": mounts})  # hardened fstab has a noexec /tmp line
+    monkeypatch.setattr(SystemView, "is_live", property(lambda self: True))
+    r = run(root, "SVC-004")
+    assert r.status is expect and text in r.evidence, r
+
+
 @POSIX
 def test_owner_is_checked_only_on_live_system(tmp_path):
     root = host(tmp_path)

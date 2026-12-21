@@ -142,11 +142,47 @@ def auto_updates(system: SystemView, info: Check) -> Result:
     return Result(info, Status.NOT_APPLICABLE, "Neither apt nor dnf found (unsupported package manager)")
 
 
+def _live_mount(system: SystemView, target: str):
+    """(fstype, options) of target in the running kernel's mount table, () if it is not a mount
+    point, None if this is an offline audit or the table can't be read."""
+    if not system.is_live:
+        return None
+    table = _read(system, "/proc/self/mounts")
+    if not table:
+        return None
+    found = ()
+    for line in table.splitlines():
+        parts = line.split()
+        if len(parts) >= 4 and parts[1] == target:
+            found = (parts[2], parts[3])  # the last mount on a path is the one in effect
+    return found
+
+
 @check("SVC-004", "/tmp is mounted noexec and nosuid", "Files", Severity.LOW,
        "Attackers often download tools to /tmp because everyone can write there. noexec/nosuid stops "
        "programs from being run from it directly.", (CIS,))
 def tmp_mount(system: SystemView, info: Check) -> Result:
     fstab = _read(system, "/etc/fstab") or ""
+    live = _live_mount(system, "/tmp")
+    if live is not None:
+        # On the running system the kernel's mount table is the truth: an fstab line that was
+        # added but never mounted (no reboot yet) protects nothing.
+        if not live:
+            rows = (line.split("#", 1)[0].split() for line in fstab.splitlines())
+            planned = any(len(row) >= 2 and row[1] == "/tmp" for row in rows)
+            note = (" – /etc/fstab has a /tmp line, but it is not mounted yet (reboot or 'sudo mount /tmp')"
+                    if planned else "")
+            return Result(info, Status.FAIL, "/tmp is not a separate mount (running system)" + note,
+                          fix="echo 'tmpfs /tmp tmpfs defaults,rw,nosuid,nodev,noexec,relatime 0 0' | sudo tee -a /etc/fstab\n"
+                              "sudo mount /tmp   # test carefully: some installers need exec in /tmp")
+        fstype, opts = live
+        missing = [o for o in ("noexec", "nosuid") if o not in opts.split(",")]
+        shown = f"/tmp mounted ({fstype}) with {opts} (running system)"
+        if not missing:
+            return Result(info, Status.PASS, shown)
+        return Result(info, Status.FAIL, f"{shown} – missing {', '.join(missing)}",
+                      fix=f"# add {','.join(missing)} to the /tmp line in /etc/fstab (or Options= of tmp.mount:\n"
+                          f"# sudo systemctl edit tmp.mount), then:\nsudo mount -o remount /tmp")
     for line in fstab.splitlines():
         parts = line.split("#", 1)[0].split()
         if len(parts) >= 4 and parts[1] == "/tmp":

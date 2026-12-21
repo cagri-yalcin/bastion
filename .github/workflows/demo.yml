@@ -23,6 +23,7 @@ jobs:
       - name: Audit hardened server
         run: >
           docker run --rm -v "$PWD/out:/out"
+          --tmpfs /tmp:rw,nosuid,nodev,noexec
           --sysctl net.ipv4.conf.all.accept_redirects=0
           --sysctl net.ipv4.conf.all.send_redirects=0
           --sysctl net.ipv4.ip_forward=0
