@@ -74,7 +74,8 @@ def build(root: Path, files: dict[str, str], units=(), suid=(), modes: dict[str,
     for path, text in files.items():
         full = root / path.lstrip("/")
         full.parent.mkdir(parents=True, exist_ok=True)
-        full.write_text(text, encoding="utf-8", newline="\n")
+        with open(full, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(text)
         os.chmod(full, 0o644)
     for unit in units:  # systemd marks enabled units with a link; a file is enough for us
         full = root / "etc/systemd/system" / unit

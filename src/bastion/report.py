@@ -62,7 +62,8 @@ def write_fixes(report: dict, path: Path) -> Path:
     if not fails:
         lines.append("# Nothing to fix - no failed checks.")
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+    with open(path, "w", encoding="utf-8", newline="\n") as fh:  # LF even on Windows; works on Python 3.9
+        fh.write("\n".join(lines) + "\n")
     return path
 
 
