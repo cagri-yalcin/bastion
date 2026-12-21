@@ -31,7 +31,11 @@ DEFAULTS = {
 }
 
 WEAK_CIPHERS = ("3des-cbc", "aes128-cbc", "aes192-cbc", "aes256-cbc", "blowfish-cbc", "cast128-cbc", "arcfour")
-WEAK_MACS = ("hmac-md5", "hmac-sha1", "umac-64@openssh.com", "hmac-ripemd160")
+# As in the CIS benchmark this check cites: truncated SHA-1 (hmac-sha1-96) and 64-bit UMAC are weak.
+# Full HMAC-SHA1 is not - HMAC does not rely on SHA-1's collision resistance - and it is part of
+# OpenSSH's own default list and RHEL 9's DEFAULT crypto policy, so flagging it failed every stock
+# RHEL/Rocky/Alma 9 server.
+WEAK_MACS = ("hmac-md5", "hmac-sha1-96", "umac-64@openssh.com", "umac-64-etm@openssh.com", "hmac-ripemd160")
 WEAK_KEX = ("diffie-hellman-group1-sha1", "diffie-hellman-group14-sha1", "diffie-hellman-group-exchange-sha1")
 
 
@@ -193,6 +197,9 @@ def weak_crypto(system: SystemView, info: Check) -> Result:
             weak.append(f"{key}: {', '.join(hits)} ({where})")
     if not weak:
         return Result(info, Status.PASS, "No weak algorithm configured (OpenSSH defaults or strong explicit list).")
-    return Result(info, Status.FAIL, "; ".join(weak), details=weak,
-                  fix="# Remove the weak names from the Ciphers / MACs / KexAlgorithms lines\n"
-                      "sudo sshd -T | grep -E '^(ciphers|macs|kexalgorithms) '   # see what is in effect")
+    fix = ("# Remove the weak names from the Ciphers / MACs / KexAlgorithms lines\n"
+           "sudo sshd -T | grep -E '^(ciphers|macs|kexalgorithms) '   # see what is in effect")
+    if any("/etc/crypto-policies/" in w for w in weak):
+        fix += ("\n# RHEL/Fedora: these lines come from the system crypto policy - change the policy,\n"
+                "# don't edit the generated file:  sudo update-crypto-policies --show")
+    return Result(info, Status.FAIL, "; ".join(weak), details=weak, fix=fix)

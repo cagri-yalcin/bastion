@@ -87,6 +87,26 @@ def test_weak_crypto_removal_syntax_is_fine(tmp_path):
     assert run(root, "SSH-006").status is Status.PASS
 
 
+RHEL9_POLICY = ("Ciphers aes256-gcm@openssh.com,chacha20-poly1305@openssh.com,aes256-ctr,aes128-gcm@openssh.com,"
+                "aes128-ctr\nMACs hmac-sha2-256-etm@openssh.com,hmac-sha1-etm@openssh.com,umac-128-etm@openssh.com,"
+                "hmac-sha2-512-etm@openssh.com,hmac-sha2-256,hmac-sha1,umac-128@openssh.com,hmac-sha2-512\n"
+                "KexAlgorithms curve25519-sha256,curve25519-sha256@libssh.org,ecdh-sha2-nistp256,"
+                "diffie-hellman-group-exchange-sha256,diffie-hellman-group14-sha256,diffie-hellman-group16-sha512\n")
+
+
+def test_rhel9_default_crypto_policy_is_not_weak(tmp_path):
+    root = host(tmp_path, **{
+        "/etc/ssh/sshd_config.d/50-redhat.conf": "Include /etc/crypto-policies/back-ends/opensshserver.config\n",
+        "/etc/crypto-policies/back-ends/opensshserver.config": RHEL9_POLICY})
+    assert run(root, "SSH-006").status is Status.PASS
+
+
+@pytest.mark.parametrize("macs", ["hmac-sha1-96", "umac-64-etm@openssh.com", "hmac-md5-etm@openssh.com"])
+def test_weak_macs_still_fail(tmp_path, macs):
+    root = host(tmp_path, **{"/etc/ssh/sshd_config.d/10-macs.conf": f"MACs hmac-sha2-256,{macs}\n"})
+    assert run(root, "SSH-006").status is Status.FAIL
+
+
 def test_include_loop_terminates(tmp_path):
     root = host(tmp_path, **{"/etc/ssh/sshd_config": "Include /etc/ssh/sshd_config\nPermitRootLogin no\n"})
     assert load(SystemView(root)) is not None
