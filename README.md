@@ -8,7 +8,7 @@
 <p align="center">
   <a href="https://github.com/cagri-yalcin/bastion/actions/workflows/tests.yml"><img alt="Tests" src="https://img.shields.io/github/actions/workflow/status/cagri-yalcin/bastion/tests.yml?branch=main&label=tests&logo=github"></a>
   <a href="https://github.com/cagri-yalcin/bastion/actions/workflows/demo.yml"><img alt="Demo" src="https://img.shields.io/github/actions/workflow/status/cagri-yalcin/bastion/demo.yml?branch=main&label=before%2Fafter%20demo&logo=docker"></a>
-  <img alt="Python" src="https://img.shields.io/badge/python-3.10%2B-3776AB?logo=python&logoColor=white">
+  <img alt="Python" src="https://img.shields.io/badge/python-3.9%2B-3776AB?logo=python&logoColor=white">
   <img alt="Dependencies" src="https://img.shields.io/badge/dependencies-none-success">
   <img alt="License" src="https://img.shields.io/badge/license-MIT-blue">
 </p>
@@ -55,7 +55,7 @@ mistakes in seconds, explains **why** each one matters, and writes the fix – f
 | 🧰 **Fix script, safely** | `fixes.sh` is generated with **every line commented out** – you uncomment what you have reviewed |
 | 💿 **Offline audits** | `--root /mnt/image` audits a mounted disk image or a copied file tree |
 | 🚦 **CI-ready** | `--fail-under 80` makes a pipeline fail when the score drops |
-| 📦 **Zero dependencies** | Python 3.10+ standard library only. Copy one folder to a server and run it |
+| 📦 **Zero dependencies** | Python 3.9+ standard library only (works with the system Python of Ubuntu 22.04+, Debian 12+ and RHEL/Rocky/Alma 9). Copy one folder to a server and run it |
 
 <p align="center"><img src="docs/assets/report.png" alt="Bastion HTML report" width="85%"></p>
 
@@ -66,16 +66,31 @@ git clone https://github.com/cagri-yalcin/bastion && cd bastion
 sudo PYTHONPATH=src python3 -m bastion --out report     # full audit needs root (reads /etc/shadow, sudoers)
 ```
 
-Or install it: `pip install .` then `sudo bastion --out report`.
 `report/` then contains `report.json`, `report.html` and `fixes.sh`.
+
+Run without root, Bastion still works, but checks it cannot decide are reported as *inconclusive*, never as
+passed: `/etc/shadow`, the sudoers files, and every SSH check when a drop-in such as Ubuntu's
+`50-cloud-init.conf` (mode 0600) cannot be read.
+
+To install it as a command: Ubuntu 23.04+ and Debian 12+ refuse a plain `pip install .` into the system
+Python (PEP 668, "externally-managed-environment"), so use a virtual environment:
+
+```bash
+python3 -m venv ~/.venvs/bastion && ~/.venvs/bastion/bin/pip install .
+sudo ~/.venvs/bastion/bin/bastion --out report
+```
+
+(`pipx install .` works too, if pipx is installed.)
 
 | Option | |
 |---|---|
 | `--out DIR` | write JSON, HTML and the fix script |
 | `-v` | also list passed checks |
-| `--only SSH,FILE-001` | run some categories / checks only |
+| `--only SSH,FILE-001` | run some checks only: check IDs, ID prefixes (`SSH`, `ACC`, `FILE`, `KRN`, `SVC`) or categories; an unknown name is an error |
 | `--root DIR` | audit an offline file tree instead of the running system |
 | `--fail-under N` | exit code 1 if the score is below N |
+
+Exit codes: `0` audit done, `1` score below `--fail-under`, `2` usage error (bad `--root`, `--only` or `--out`).
 
 ## Before / after – on real Ubuntu 24.04
 
@@ -99,6 +114,9 @@ runtime, not to the image – exactly what the evidence says (`(running kernel)`
 ```bash
 docker build -f demo/Dockerfile.weak -t bastion-weak .
 docker run --rm bastion-weak
+
+docker build -f demo/Dockerfile.hardened -t bastion-hardened .
+docker run --rm --tmpfs /tmp:rw,nosuid,nodev,noexec bastion-hardened   # /tmp is checked in the live mount table
 ```
 
 ## Checks
@@ -154,14 +172,14 @@ forbids scripts.
 
 ## Tests
 
-45 tests on fake file systems built in temporary folders – including a cloud-init drop-in that overrides
+68 tests on fake file systems built in temporary folders – including a cloud-init drop-in that overrides
 `sshd_config`, `Match` blocks, include loops, sysctl override order, symlinks leaving the root, XSS in the
 host name and a check that the audit leaves every file byte-for-byte unchanged. They run on Linux
-(Python 3.10–3.13) and Windows on every push; on Windows, permission checks report *inconclusive* instead of
+(Python 3.9–3.13) and Windows on every push; on Windows, permission checks report *inconclusive* instead of
 guessing.
 
 ```bash
-pip install -e .[dev] && pytest
+python3 -m venv .venv && .venv/bin/pip install -e '.[dev]' && .venv/bin/pytest
 ```
 
 ## AI usage
@@ -176,7 +194,7 @@ değiştirmeyen** bir denetim aracıdır. 26 kontrol yapar: SSH ayarları, kulla
 çekirdek parametreleri, güvenlik duvarı ve otomatik güncellemeler. Her bulguda kanıt (dosya ve satır), neden
 önemli olduğu ve çözüm komutu yer alır. Çözüm betiği tüm satırları yorum satırı olarak üretilir; ne
 uygulanacağına insan karar verir. SSH ayarlarını sshd'nin okuduğu sırayla okur; örneğin ana dosyada
-kapatılmış parola girişini bir cloud-init dosyasının geri açtığını yakalar. Bağımlılığı yoktur, 45 testi
+kapatılmış parola girişini bir cloud-init dosyasının geri açtığını yakalar. Bağımlılığı yoktur, 68 testi
 Linux ve Windows'ta her push'ta çalışır, Docker ile "zayıf / sıkılaştırılmış" Ubuntu sunucu karşılaştırması
 GitHub Actions'ta otomatik yapılır.
 
