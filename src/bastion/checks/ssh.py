@@ -84,7 +84,9 @@ def _ssh(system: SystemView, info: Check):
     cfg = load(system)
     if cfg is None:
         return None, Result(info, Status.NOT_APPLICABLE, "No OpenSSH server configuration (/etc/ssh/sshd_config) found.")
-    if not cfg.files:
+    if cfg.errors:
+        # An unreadable drop-in (Ubuntu cloud images ship 50-cloud-init.conf as 0600) can hold the value
+        # that wins. Answering from the readable files only would turn "can't tell" into a false pass.
         return None, Result(info, Status.INCONCLUSIVE, "; ".join(cfg.errors))
     return cfg, None
 

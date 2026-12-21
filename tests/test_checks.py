@@ -9,7 +9,7 @@ from bastion.checks import all_checks
 from bastion.checks.kernel import sysctl
 from bastion.checks.ssh import load
 from bastion.model import Status
-from bastion.system import SystemView
+from bastion.system import SystemView, Unreadable
 
 POSIX = pytest.mark.skipif(os.name == "nt", reason="Unix permission bits are not available on Windows")
 
@@ -90,6 +90,26 @@ def test_weak_crypto_removal_syntax_is_fine(tmp_path):
 def test_include_loop_terminates(tmp_path):
     root = host(tmp_path, **{"/etc/ssh/sshd_config": "Include /etc/ssh/sshd_config\nPermitRootLogin no\n"})
     assert load(SystemView(root)) is not None
+
+
+def test_unreadable_dropin_is_inconclusive_not_pass(tmp_path, monkeypatch):
+    # Non-root run on an Ubuntu cloud image: 50-cloud-init.conf is 0600 and re-enables passwords,
+    # the readable main file says "no". The visible files must not produce a pass.
+    root = host(tmp_path, **{"/etc/ssh/sshd_config.d/50-cloud-init.conf": "PasswordAuthentication yes\n",
+                             "/etc/ssh/sshd_config.d/00-hardening.conf": None,
+                             "/etc/ssh/sshd_config": "Include /etc/ssh/sshd_config.d/*.conf\n"
+                                                     "PasswordAuthentication no\nPermitRootLogin no\n"})
+    real_read = SystemView.read
+
+    def read(self, path):
+        if path.endswith("50-cloud-init.conf"):
+            raise Unreadable(f"{path}: permission denied (run as root for a full audit)")
+        return real_read(self, path)
+
+    monkeypatch.setattr(SystemView, "read", read)
+    for cid in ("SSH-001", "SSH-002", "SSH-006"):
+        r = run(root, cid)
+        assert r.status is Status.INCONCLUSIVE and "50-cloud-init.conf" in r.evidence, (cid, r)
 
 
 def test_no_ssh_server_is_not_applicable(tmp_path):
