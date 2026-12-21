@@ -208,6 +208,7 @@ def test_known_suid_only_passes_and_gtfo_flagged(tmp_path):
 
 # --- kernel ---------------------------------------------------------------------------
 
+@POSIX  # SUID bits only exist on Linux; on Windows FILE-005 is inconclusive before it scans
 def test_suid_scan_that_hits_the_limit_is_not_a_pass(tmp_path, monkeypatch):
     import bastion.checks.files as files
     root = host(tmp_path)
