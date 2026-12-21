@@ -137,6 +137,14 @@ def test_unreadable_shadow_is_inconclusive(tmp_path):
     assert r.status is Status.INCONCLUSIVE and "root" in r.evidence
 
 
+@pytest.mark.parametrize("rule", ["deploy ALL=(ALL) NOPASSWD:SETENV: ALL",
+                                  "deploy ALL=(ALL) NOPASSWD: NOEXEC: ALL",
+                                  "%ops ALL=(ALL:ALL) SETENV: NOPASSWD:ALL"])
+def test_nopasswd_all_with_other_tags_fails(tmp_path, rule):
+    root = host(tmp_path, **{"/etc/sudoers.d/deploy": rule + "\n"})
+    assert run(root, "ACC-003").status is Status.FAIL
+
+
 def test_nopasswd_for_one_command_is_ok(tmp_path):
     root = host(tmp_path, **{"/etc/sudoers.d/backup": "backup ALL=(root) NOPASSWD: /usr/bin/rsync\n"})
     assert run(root, "ACC-003").status is Status.PASS

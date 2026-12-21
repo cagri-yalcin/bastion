@@ -61,7 +61,8 @@ def empty_password(system: SystemView, info: Check) -> Result:
                   fix="\n".join(f"sudo passwd -l {u}   # lock it, or set a password: sudo passwd {u}" for u in empty))
 
 
-SUDO_NOPASSWD_ALL = re.compile(r"NOPASSWD\s*:\s*ALL\s*$", re.I)
+# NOPASSWD may be followed by other tags before the command: "NOPASSWD: SETENV: ALL"
+SUDO_NOPASSWD_ALL = re.compile(r"NOPASSWD\s*:(\s*[A-Z_]+\s*:)*\s*ALL\s*$", re.I)
 
 
 @check("ACC-003", "sudo does not grant passwordless root to everything", "Accounts", Severity.MEDIUM,
