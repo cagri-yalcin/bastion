@@ -160,6 +160,31 @@ def test_only_filter(hardened, capsys):
     assert "SSH-001" in out and "ACC-001" not in out and "KRN-001" not in out
 
 
+@pytest.mark.parametrize("spec, expect", [
+    ("FILE,KRN", {"FILE-001", "FILE-005", "KRN-001", "KRN-005"}),  # README IDs are prefixes, not categories
+    ("svc-001,acc", {"SVC-001", "ACC-001", "ACC-005"}),
+    ("Network", {"SVC-001", "SVC-002", "SVC-005"}),
+])
+def test_only_accepts_id_prefixes(hardened, capsys, spec, expect):
+    assert main(["--root", str(hardened), "--only", spec, "-v"]) == 0
+    out = capsys.readouterr().out
+    assert all(cid in out for cid in expect), out
+    assert "0 fail, 0 pass" not in out
+
+
+def test_only_unknown_token_is_an_error_not_a_perfect_score(hardened, capsys):
+    assert main(["--root", str(hardened), "--only", "SVC-001,nonsense", "--fail-under", "90"]) == 2
+    assert "nonsense" in capsys.readouterr().err
+    assert main(["--root", str(hardened), "--only", ","]) == 2
+
+
+def test_unwritable_out_is_a_clean_error(hardened, tmp_path, capsys):
+    blocker = tmp_path / "file"
+    blocker.write_text("x")
+    assert main(["--root", str(hardened), "--out", str(blocker / "sub")]) == 2
+    assert "cannot write reports" in capsys.readouterr().err
+
+
 def test_fail_under_exit_code(weak, hardened):
     assert main(["--root", str(weak), "--fail-under", "50"]) == 1
     assert main(["--root", str(hardened), "--fail-under", "50", "--only", "SSH"]) == 0
