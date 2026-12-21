@@ -96,18 +96,40 @@ def fail2ban(system: SystemView, info: Check) -> Result:
                       "sudo systemctl enable --now fail2ban")
 
 
+APT_COMMENT = re.compile(r"/\*.*?\*/", re.S)
+
+
+def apt_setting(system: SystemView, key: str) -> tuple[str | None, str]:
+    """Value of an apt option from /etc/apt/apt.conf.d, as apt reads it: files in name order,
+    // and # comments ignored, the LAST value wins. (None, "") if it is not set."""
+    value, where = None, ""
+    pattern = re.compile(r"^\s*" + re.escape(key) + r'\s+"([^"]*)"', re.I)
+    for path in system.glob("/etc/apt/apt.conf.d/*"):
+        text = APT_COMMENT.sub(lambda m: "\n" * m.group(0).count("\n"), _read(system, path) or "")
+        for n, line in enumerate(text.splitlines(), 1):
+            if line.lstrip().startswith(("//", "#")):
+                continue
+            if m := pattern.match(line):
+                value, where = m.group(1), f"{path}:{n}"
+    return value, where
+
+
 @check("SVC-003", "Security updates install automatically", "Updates", Severity.MEDIUM,
        "Most real-world compromises use known, already-patched vulnerabilities. Automatic security updates "
        "close that window without anyone having to remember.", (CIS,))
 def auto_updates(system: SystemView, info: Check) -> Result:
     if system.exists("/etc/apt"):
-        text = ""
-        for path in system.glob("/etc/apt/apt.conf.d/*"):
-            text += (_read(system, path) or "") + "\n"
-        on = re.search(r'APT::Periodic::Unattended-Upgrade\s+"1"', text)
-        if on and system.exists("/etc/apt/apt.conf.d/50unattended-upgrades"):
-            return Result(info, Status.PASS, "unattended-upgrades enabled (APT::Periodic::Unattended-Upgrade \"1\")")
-        return Result(info, Status.FAIL, "unattended-upgrades not enabled",
+        value, where = apt_setting(system, "APT::Periodic::Unattended-Upgrade")
+        on = value is not None and value.strip() not in ("", "0")
+        installed = system.exists("/etc/apt/apt.conf.d/50unattended-upgrades")
+        if on and installed:
+            return Result(info, Status.PASS, f'unattended-upgrades enabled (APT::Periodic::Unattended-Upgrade '
+                                             f'"{value}", {where})')
+        evidence = ("unattended-upgrades not enabled" if value is None else
+                    f'APT::Periodic::Unattended-Upgrade "{value}" ({where})')
+        if on and not installed:
+            evidence += " – but unattended-upgrades is not installed"
+        return Result(info, Status.FAIL, evidence,
                       fix="sudo apt install unattended-upgrades\n"
                           "sudo dpkg-reconfigure -plow unattended-upgrades")
     if system.exists("/etc/dnf"):

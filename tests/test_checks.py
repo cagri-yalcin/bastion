@@ -226,6 +226,22 @@ def test_fail2ban_local_overrides_conf(tmp_path):
     assert run(root, "SVC-002").status is Status.PASS
 
 
+@pytest.mark.parametrize("conf, expect", [
+    ('// APT::Periodic::Unattended-Upgrade "1";\n', Status.FAIL),            # commented out
+    ('/* APT::Periodic::Unattended-Upgrade "1"; */\n', Status.FAIL),
+    ('APT::Periodic::Unattended-Upgrade "1";\n', Status.PASS),
+])
+def test_apt_comments_are_ignored(tmp_path, conf, expect):
+    root = host(tmp_path, **{"/etc/apt/apt.conf.d/20auto-upgrades": conf})
+    assert run(root, "SVC-003").status is expect
+
+
+def test_apt_last_file_wins(tmp_path):
+    root = host(tmp_path, **{"/etc/apt/apt.conf.d/99-off": 'APT::Periodic::Unattended-Upgrade "0";\n'})
+    r = run(root, "SVC-003")
+    assert r.status is Status.FAIL and "99-off" in r.evidence
+
+
 def test_dnf_host(tmp_path):
     root = host(tmp_path, **{"/etc/apt/apt.conf.d/20auto-upgrades": None,
                              "/etc/apt/apt.conf.d/50unattended-upgrades": None})
